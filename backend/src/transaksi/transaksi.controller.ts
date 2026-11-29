@@ -27,6 +27,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { Public } from '../auth/decorators/public.decorator.js';
+import { Role } from '@prisma/client';
 
 interface AuthenticatedRequest {
     user: {
@@ -47,9 +48,9 @@ export class TransaksiController {
     // KENDARAAN MASUK
     // ==========================================
 
-    @ApiOperation({ summary: '1. Pendaftaran kendaraan masuk & cetak tiket (Admin, Petugas)' })
+    @ApiOperation({ summary: '1. Pendaftaran kendaraan masuk & cetak tiket (Khusus Petugas)' })
     @Post('masuk')
-    @Roles('admin', 'petugas')
+    @Roles(Role.petugas)
     async kendaraanMasuk(
         @Body() dto: CreateTransaksiDto,
         @Req() req: AuthenticatedRequest,
@@ -64,9 +65,9 @@ export class TransaksiController {
     // SCAN QR DAN HITUNG TAGIHAN
     // ==========================================
 
-    @ApiOperation({ summary: '2. Scan tiket QR / Kode Transaksi keluar & kalkulasi biaya (Admin, Petugas)' })
+    @ApiOperation({ summary: '2. Scan tiket QR / Kode Transaksi keluar & kalkulasi biaya (Khusus Petugas)' })
     @Post('keluar/scan')
-    @Roles('admin', 'petugas')
+    @Roles(Role.petugas)
     async prosesKeluar(
         @Body() dto: ProsesKeluarDto,
         @Req() req: AuthenticatedRequest,
@@ -81,9 +82,9 @@ export class TransaksiController {
     // PEMBAYARAN TUNAI
     // ==========================================
 
-    @ApiOperation({ summary: '3.A Pembayaran Tunai & Tutup Transaksi (Admin, Petugas)' })
+    @ApiOperation({ summary: '3.A Pembayaran Tunai & Tutup Transaksi (Khusus Petugas)' })
     @Post('keluar/bayar-tunai')
-    @Roles('admin', 'petugas')
+    @Roles(Role.petugas)
     async pembayaranTunai(
         @Body() dto: PembayaranTunaiDto,
         @Req() req: AuthenticatedRequest,
@@ -98,9 +99,9 @@ export class TransaksiController {
     // PEMBAYARAN NON-TUNAI (DYNAMIC QRIS MIDTRANS)
     // ==========================================
 
-    @ApiOperation({ summary: '3.B Request Dynamic QRIS Midtrans (Admin, Petugas)' })
+    @ApiOperation({ summary: '3.B Request Dynamic QRIS Midtrans (Khusus Petugas)' })
     @Post('keluar/bayar-qris')
-    @Roles('admin', 'petugas')
+    @Roles(Role.petugas)
     async bayarQris(
         @Body() dto: BayarQrisDto,
         @Req() req: AuthenticatedRequest,
@@ -138,9 +139,9 @@ export class TransaksiController {
     // SIMULASI BAYAR QRIS LUNAS (UNTUK UPRAK / DEMO)
     // ==========================================
 
-    @ApiOperation({ summary: 'Simulasi Bayar QRIS Sukses (Khusus Demo Uprak Tanpa Koneksi)' })
+    @ApiOperation({ summary: 'Simulasi Bayar QRIS Sukses (Khusus Demo Uprak Tanpa Koneksi - Petugas)' })
     @Post('keluar/simulasi-qris-lunas/:identifier')
-    @Roles('admin', 'petugas')
+    @Roles(Role.petugas)
     async simulasiQrisLunas(@Param('identifier') identifier: string) {
         return this.transaksiService.simulasiBayarQrisLunas(identifier);
     }

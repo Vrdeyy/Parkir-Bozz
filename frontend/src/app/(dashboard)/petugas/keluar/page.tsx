@@ -8,7 +8,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { formatRupiah, formatDateTime, formatDuration } from "@/lib/utils";
 import StrukKeluarPrint from "@/components/print/StrukKeluarPrint";
 import QRScanner from "@/components/scanner/QRScanner";
-import { displayChannel } from "@/lib/broadcast";
+import { displayKeluarChannel } from "@/lib/broadcast";
 import WordReveal from "@/components/motion/WordReveal";
 import AnimatedCard from "@/components/motion/AnimatedCard";
 import {
@@ -24,6 +24,7 @@ import {
   X,
   Sparkles,
   Camera,
+  Monitor,
 } from "lucide-react";
 
 export default function GateKeluarKasirPage() {
@@ -63,7 +64,7 @@ export default function GateKeluarKasirPage() {
       setJumlahBayar(Number(dataTagihan.biaya_total || 0));
       toast.success("Tiket valid! Kalkulasi tarif berhasil didapatkan.");
 
-      displayChannel.emit({
+      displayKeluarChannel.emit({
         screen: "keluar",
         state: "scanned",
         plat_nomor: dataTagihan.kendaraan?.plat_nomor || dataTagihan.plat_nomor || identitas,
@@ -109,7 +110,7 @@ export default function GateKeluarKasirPage() {
       const transaksiLunas = res.data?.data || res.data;
       setStrukResult(transaksiLunas);
 
-      displayChannel.emit({
+      displayKeluarChannel.emit({
         screen: "keluar",
         state: "lunas",
         plat_nomor: transaksiLunas.kendaraan?.plat_nomor || tagihan?.kendaraan?.plat_nomor || tagihan?.plat_nomor,
@@ -140,7 +141,7 @@ export default function GateKeluarKasirPage() {
       setQrisData(dataQris);
       setPollingStatus("menunggu");
 
-      displayChannel.emit({
+      displayKeluarChannel.emit({
         screen: "keluar",
         state: "payment",
         plat_nomor: tagihan.kendaraan?.plat_nomor || tagihan.plat_nomor,
@@ -169,7 +170,7 @@ export default function GateKeluarKasirPage() {
       const dataLunas = res.data?.data || res.data;
       setStrukResult(dataLunas);
 
-      displayChannel.emit({
+      displayKeluarChannel.emit({
         screen: "keluar",
         state: "lunas",
         plat_nomor: dataLunas.kendaraan?.plat_nomor || tagihan?.kendaraan?.plat_nomor,
@@ -205,7 +206,7 @@ export default function GateKeluarKasirPage() {
             const txLunas = res.data?.data || res.data;
             setStrukResult(txLunas);
 
-            displayChannel.emit({
+            displayKeluarChannel.emit({
               screen: "keluar",
               state: "lunas",
               plat_nomor: txLunas.kendaraan?.plat_nomor || tagihan?.kendaraan?.plat_nomor,
@@ -234,7 +235,7 @@ export default function GateKeluarKasirPage() {
     setQrisData(null);
     setStrukResult(null);
     setJumlahBayar("");
-    displayChannel.emit({ screen: "keluar", state: "standby" });
+    displayKeluarChannel.emit({ screen: "keluar", state: "standby" });
   };
 
   return (
@@ -255,12 +256,13 @@ export default function GateKeluarKasirPage() {
         </div>
         <div className="flex items-center gap-2">
           <a
-            href="/display"
+            href="/display/keluar"
             target="_blank"
-            className="px-3 py-2 rounded-xl text-xs flex items-center gap-1.5 self-start text-emerald-600 border border-slate-200 bg-white hover:bg-emerald-50 transition-colors"
-            title="Buka Layar Pengendara di tab/layar baru"
+            className="px-3.5 py-2 rounded-xl text-xs flex items-center gap-2 self-start text-emerald-600 border border-emerald-200 bg-emerald-50/60 hover:bg-emerald-100/70 transition-all font-bold shadow-sm"
+            title="Buka Layar Pengendara Gate Keluar & QRIS di tab/layar baru"
           >
-            <span>Buka Customer Display</span>
+            <Monitor className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Buka Display Keluar</span>
           </a>
           {tagihan && (
             <button

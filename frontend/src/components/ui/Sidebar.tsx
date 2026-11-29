@@ -145,16 +145,6 @@ export default function Sidebar() {
         href: "/admin/logs",
         icon: <Activity className="w-4 h-4" />,
       },
-      {
-        title: "Gate Masuk",
-        href: "/petugas/masuk",
-        icon: <LogIn className="w-4 h-4" />,
-      },
-      {
-        title: "Gate Keluar",
-        href: "/petugas/keluar",
-        icon: <LogOut className="w-4 h-4" />,
-      },
     ];
   };
 
@@ -385,28 +375,22 @@ export default function Sidebar() {
 
         {/* Bottom Occupancy + Profile Card */}
         <div className="mt-5 pr-3.5 space-y-2.5">
-          {/* Occupancy / Display Pill (matches Go Pro pill in reference) */}
-          <div className="flex items-center justify-between gap-2 p-2 rounded-full bg-white/10 border border-white/15 backdrop-blur-sm">
-            <div className="flex items-center gap-2 min-w-0">
+          {/* Occupancy Pill */}
+          <div className="flex items-center justify-between gap-2 p-2.5 rounded-2xl bg-white/10 border border-white/15 backdrop-blur-sm">
+            <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-7 h-7 rounded-full bg-blue-400/20 border border-blue-300/40 flex items-center justify-center text-amber-300 shrink-0">
-                <Monitor className="w-3.5 h-3.5" />
+                <ParkingSquare className="w-3.5 h-3.5" />
               </div>
               <div className="min-w-0">
                 <div className="text-[11px] font-bold text-white leading-tight truncate">
-                  Okupansi
+                  Okupansi Parkir
                 </div>
                 <div className="text-[10px] text-blue-200/80 leading-tight">
-                  {okupansiPersen}% terisi
+                  {okupansiPersen}% ({totalTerisi}/{totalKapasitas} slot)
                 </div>
               </div>
             </div>
-            <Link
-              href="/display"
-              target="_blank"
-              className="px-2.5 py-1 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-900 text-[10px] font-extrabold shadow-sm transition-colors shrink-0"
-            >
-              Display
-            </Link>
+            <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
           </div>
 
           {/* User Profile Row */}
@@ -445,8 +429,20 @@ export default function Sidebar() {
         <div className="flex flex-col items-center gap-2.5">
           {/* Top Royal-Blue Square-Rounded Action Button */}
           <Link
-            href={user?.role === "owner" ? "/admin/laporan" : "/petugas/masuk"}
-            title={user?.role === "owner" ? "Laporan" : "Gate Masuk"}
+            href={
+              user?.role === "owner"
+                ? "/admin/laporan"
+                : user?.role === "admin"
+                ? "/admin/area-parkir"
+                : "/petugas/masuk"
+            }
+            title={
+              user?.role === "owner"
+                ? "Laporan"
+                : user?.role === "admin"
+                ? "Area Parkir"
+                : "Gate Masuk"
+            }
             className="w-9 h-9 rounded-2xl bg-gradient-to-br from-blue-500 to-blue-700 text-white shadow-[0_6px_14px_rgba(37,99,235,0.35)] flex items-center justify-center hover:scale-105 transition-transform"
           >
             <ParkingSquare className="w-4 h-4" />
@@ -454,20 +450,23 @@ export default function Sidebar() {
 
           {/* Soft Circular Action Buttons */}
           <Link
-            href={user?.role === "owner" ? "/admin/transaksi" : "/petugas/masuk"}
-            title="Tambah / Gate Masuk"
+            href={
+              user?.role === "owner"
+                ? "/admin/transaksi"
+                : user?.role === "admin"
+                ? "/admin/kendaraan"
+                : "/petugas/masuk"
+            }
+            title={
+              user?.role === "owner"
+                ? "Transaksi"
+                : user?.role === "admin"
+                ? "Master Kendaraan"
+                : "Gate Masuk"
+            }
             className="w-8 h-8 rounded-full bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-600 flex items-center justify-center transition-colors shadow-[inset_0_1px_2px_rgba(255,255,255,0.8)]"
           >
             <Plus className="w-3.5 h-3.5" />
-          </Link>
-
-          <Link
-            href="/display"
-            target="_blank"
-            title="Customer Display"
-            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-600 flex items-center justify-center transition-colors shadow-[inset_0_1px_2px_rgba(255,255,255,0.8)]"
-          >
-            <Monitor className="w-3.5 h-3.5" />
           </Link>
         </div>
 

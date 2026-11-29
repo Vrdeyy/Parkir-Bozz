@@ -26,32 +26,34 @@ export interface DisplayPayload {
   pesan?: string;
 }
 
-const CHANNEL_NAME = "parkir_bozz_customer_display_v1";
-
-class DisplayChannel {
+export class TypedDisplayChannel {
+  private channelName: string;
+  private storageKey: string;
   private channel: BroadcastChannel | null = null;
 
-  constructor() {
+  constructor(screen: DisplayScreen) {
+    this.channelName = `parkir_bozz_display_${screen}_v2`;
+    this.storageKey = `latest_display_${screen}_payload`;
     if (typeof window !== "undefined" && "BroadcastChannel" in window) {
-      this.channel = new BroadcastChannel(CHANNEL_NAME);
+      this.channel = new BroadcastChannel(this.channelName);
     }
   }
 
   emit(payload: DisplayPayload) {
+    if (!this.channel && typeof window !== "undefined" && "BroadcastChannel" in window) {
+      this.channel = new BroadcastChannel(this.channelName);
+    }
     if (this.channel) {
       this.channel.postMessage(payload);
     }
-    // Backup di localStorage untuk tab yang dibuka belakangan
     if (typeof window !== "undefined") {
-      localStorage.setItem("latest_customer_display_payload", JSON.stringify(payload));
+      localStorage.setItem(this.storageKey, JSON.stringify(payload));
     }
   }
 
   subscribe(callback: (payload: DisplayPayload) => void): () => void {
-    if (!this.channel) {
-      if (typeof window !== "undefined" && "BroadcastChannel" in window) {
-        this.channel = new BroadcastChannel(CHANNEL_NAME);
-      }
+    if (!this.channel && typeof window !== "undefined" && "BroadcastChannel" in window) {
+      this.channel = new BroadcastChannel(this.channelName);
     }
 
     const handler = (event: MessageEvent<DisplayPayload>) => {
@@ -64,9 +66,8 @@ class DisplayChannel {
       this.channel.addEventListener("message", handler);
     }
 
-    // Check saved state initially
     if (typeof window !== "undefined") {
-      const saved = localStorage.getItem("latest_customer_display_payload");
+      const saved = localStorage.getItem(this.storageKey);
       if (saved) {
         try {
           callback(JSON.parse(saved));
@@ -82,4 +83,24 @@ class DisplayChannel {
   }
 }
 
-export const displayChannel = new DisplayChannel();
+export const displayMasukChannel = new TypedDisplayChannel("masuk");
+export const displayKeluarChannel = new TypedDisplayChannel("keluar");
+
+// Backward compatibility helper
+export const displayChannel = {
+  emit(payload: DisplayPayload) {
+    if (payload.screen === "masuk") {
+      displayMasukChannel.emit(payload);
+    } else {
+      displayKeluarChannel.emit(payload);
+    }
+  },
+  subscribe(callback: (payload: DisplayPayload) => void): () => void {
+    const unsubMasuk = displayMasukChannel.subscribe(callback);
+    const unsubKeluar = displayKeluarChannel.subscribe(callback);
+    return () => {
+      unsubMasuk();
+      unsubKeluar();
+    };
+  },
+};

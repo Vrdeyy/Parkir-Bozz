@@ -7,7 +7,7 @@ async function main() {
     console.log('🌱 Menjalankan Seeder Parkir-Bozz...');
 
     // 1. SEED AKUN ADMIN
-    const adminPassword = process.env.ADMIN_INITIAL_PASSWORD || 'obatkuat1234';
+    const adminPassword = process.env.ADMIN_INITIAL_PASSWORD;
     const existingAdmin = await prisma.user.findUnique({
         where: { username: 'admin' },
     });

@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 import { AreaParkir, JenisKendaraan, Transaksi } from "@/types";
 import { toast } from "sonner";
 import TiketMasukPrint from "@/components/print/TiketMasukPrint";
-import { displayChannel } from "@/lib/broadcast";
+import { displayMasukChannel } from "@/lib/broadcast";
 import WordReveal from "@/components/motion/WordReveal";
 import AnimatedCard from "@/components/motion/AnimatedCard";
 import {
@@ -17,6 +17,7 @@ import {
   RefreshCw,
   X,
   Layers,
+  Monitor,
 } from "lucide-react";
 
 export default function GateMasukPage() {
@@ -108,7 +109,7 @@ export default function GateMasukPage() {
       setTicketResult(dataTransaksi);
       toast.success(`Kendaraan ${cleanPlat} berhasil didaftarkan!`);
 
-      displayChannel.emit({
+      displayMasukChannel.emit({
         screen: "masuk",
         state: "processing",
         plat_nomor: cleanPlat,
@@ -137,7 +138,7 @@ export default function GateMasukPage() {
     setWarna("");
     setPemilik("");
     setTicketResult(null);
-    displayChannel.emit({ screen: "masuk", state: "standby" });
+    displayMasukChannel.emit({ screen: "masuk", state: "standby" });
   };
 
   return (
@@ -158,12 +159,13 @@ export default function GateMasukPage() {
         </div>
         <div className="flex items-center gap-2">
           <a
-            href="/display"
+            href="/display/masuk"
             target="_blank"
-            className="px-3 py-2 rounded-xl text-xs flex items-center gap-1.5 self-start text-blue-600 border border-slate-200 bg-white hover:bg-blue-50 transition-colors"
-            title="Buka Layar Pengendara di tab/layar baru"
+            className="px-3.5 py-2 rounded-xl text-xs flex items-center gap-2 self-start text-blue-600 border border-blue-200 bg-blue-50/60 hover:bg-blue-100/70 transition-all font-bold shadow-sm"
+            title="Buka Layar Pengendara Gate Masuk di tab/layar baru"
           >
-            <span>Buka Customer Display</span>
+            <Monitor className="w-3.5 h-3.5 text-blue-600" />
+            <span>Buka Display Masuk</span>
           </a>
           <button
             onClick={fetchMasterData}
