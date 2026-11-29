@@ -20,99 +20,91 @@ export default function TiketMasukPrint({
     if (onPrintDone) onPrintDone();
   };
 
-  // Sesuai dokumen alur logic: Front-End mengolah kode_transaksi menjadi bentuk QR Code
-  const qrValue = transaksi.kode_transaksi || transaksi.qr_token;
+  const qrValue =
+    transaksi.kode_transaksi || transaksi.qr_token || "PARKIR-BOZZ";
 
   return (
-    <div>
-      {/* Tombol Cetak Layar */}
+    <div className="thermal-ticket-page">
+      {/* Tombol cetak — disembunyikan saat print via .no-print */}
       <button
         onClick={handlePrint}
-        className="btn-3d btn-3d-blue w-full py-3 rounded-xl flex items-center justify-center gap-2 text-sm shadow-tactile mb-4"
+        className="no-print btn-3d btn-3d-blue w-full py-3 rounded-xl flex items-center justify-center gap-2 text-sm shadow-tactile mb-4"
       >
         <Printer className="w-4 h-4" />
         <span>Cetak Ulang Tiket (Print)</span>
       </button>
 
-      {/* Visualisasi Tiket Fisik & Area Thermal Print */}
+      {/* Preview struk di layar — ukuran 300px untuk tampilan */}
+      {/* Saat print, CSS globals.css override jadi 80mm thermal */}
       <div
         id="thermal-print-area"
-        className="mx-auto w-[300px] bg-white text-slate-950 p-5 rounded-lg shadow-2xl border border-slate-300 font-mono text-xs leading-relaxed"
+        className="mx-auto w-[300px] bg-white text-black font-mono text-[11px] leading-snug border border-dashed border-slate-300 rounded-md p-3"
       >
-        <div className="text-center pb-3 border-b-2 border-dashed border-slate-900">
-          <h2 className="font-black text-base tracking-widest uppercase">
-            PARKIR-BOZZ
-          </h2>
-          <p className="text-[10px] text-slate-600">
-            Sistem Parkir Otomatis & Terintegrasi
-          </p>
-          <p className="text-[10px] text-slate-500 mt-0.5">
-            --------------------------------
-          </p>
-          <div className="mt-1 font-bold text-sm bg-slate-100 py-1 rounded">
-            TIKET PARKIR MASUK
+        {/* ===== HEADER ===== */}
+        <div className="text-center border-b-2 border-dashed border-black pb-2 mb-2">
+          <div className="font-black text-[13px] tracking-widest">PARKIR-BOZZ</div>
+          <div className="text-[9px] text-slate-500">Sistem Parkir Otomatis & Terintegrasi</div>
+          <div className="font-bold text-[11px] mt-1 border border-black rounded px-1">
+            TIKET MASUK
           </div>
         </div>
 
-        <div className="my-3 space-y-1.5 text-[11px]">
+        {/* ===== DETAIL ===== */}
+        <div className="space-y-[3px] mb-2">
           <div className="flex justify-between">
-            <span className="text-slate-600">No. Tiket:</span>
-            <span className="font-bold">{transaksi.kode_transaksi}</span>
+            <span className="text-slate-500">No. Tiket</span>
+            <span className="font-bold text-[9px] text-right max-w-[55%] break-all">
+              {transaksi.kode_transaksi}
+            </span>
           </div>
-          <div className="flex justify-between">
-            <span className="text-slate-600">No. Polisi:</span>
-            <span className="font-black text-sm bg-slate-950 text-white px-2 py-0.5 rounded">
+          <div className="flex justify-between items-center">
+            <span className="text-slate-500">No. Polisi</span>
+            <span className="font-black text-[11px] bg-black text-white px-1.5 py-[1px] rounded tracking-widest">
               {transaksi.kendaraan?.plat_nomor || "-"}
             </span>
           </div>
           <div className="flex justify-between">
-            <span className="text-slate-600">Jenis:</span>
+            <span className="text-slate-500">Jenis</span>
             <span className="font-semibold uppercase">
               {transaksi.kendaraan?.jenis?.nama_jenis || "KENDARAAN"}
             </span>
           </div>
           <div className="flex justify-between">
-            <span className="text-slate-600">Area:</span>
-            <span className="font-semibold">
-              {transaksi.area?.nama_area || "-"}
-            </span>
+            <span className="text-slate-500">Area</span>
+            <span className="font-semibold">{transaksi.area?.nama_area || "-"}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-slate-600">Waktu Masuk:</span>
-            <span className="font-semibold text-right">
+            <span className="text-slate-500">Waktu Masuk</span>
+            <span className="text-right text-[10px]">
               {formatDateTime(transaksi.waktu_masuk)}
             </span>
           </div>
           <div className="flex justify-between">
-            <span className="text-slate-600">Petugas Gate:</span>
-            <span className="font-semibold">
-              {transaksi.user_masuk?.nama_lengkap || "Petugas 01"}
-            </span>
+            <span className="text-slate-500">Petugas</span>
+            <span>{transaksi.user_masuk?.nama_lengkap || "Petugas 01"}</span>
           </div>
         </div>
 
-        {/* QR Code Section (mengolah kode_transaksi) */}
-        <div className="py-4 border-t-2 border-b-2 border-dashed border-slate-900 flex flex-col items-center justify-center bg-slate-50 rounded">
+        {/* ===== QR CODE ===== */}
+        <div className="border-t-2 border-b-2 border-dashed border-black py-2 my-1 flex flex-col items-center">
           <QRCodeSVG
             value={qrValue}
-            size={140}
-            level="H"
+            size={100}
+            level="M"
             includeMargin={false}
+            bgColor="#ffffff"
+            fgColor="#000000"
           />
-          <span className="mt-2 text-[10px] font-bold text-slate-800 tracking-wider font-mono">
+          <div className="text-[8px] font-mono text-slate-600 mt-1 text-center break-all max-w-full">
             {transaksi.kode_transaksi}
-          </span>
+          </div>
         </div>
 
-        <div className="text-center pt-3 space-y-1 text-[10px] text-slate-600">
-          <p className="font-bold text-slate-800">
-            SIMPAN TIKET INI DENGAN BAIK
-          </p>
-          <p>Scan QR code ini pada kamera petugas di pintu keluar.</p>
-          <p className="text-[9px] text-slate-400">
-            Kehilangan tiket dikenakan denda sesuai peraturan.
-          </p>
-          <p className="font-bold pt-1">Terima Kasih Atas Kunjungan Anda</p>
+        {/* ===== FOOTER ===== */}
+        <div className="text-center pt-1.5 text-[8px] text-slate-500 space-y-[2px]">
+          <div className="font-bold text-black text-[9px]">SIMPAN TIKET INI</div>
+          <div>Scan QR di pintu keluar. Tiket hilang = denda.</div>
+          <div className="font-bold text-black pt-0.5">Terima Kasih!</div>
         </div>
       </div>
     </div>

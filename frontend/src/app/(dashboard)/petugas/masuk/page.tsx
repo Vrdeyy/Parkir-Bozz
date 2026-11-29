@@ -78,6 +78,40 @@ export default function GateMasukPage() {
     fetchMasterData();
   }, []);
 
+  const emitToDisplay = (dataTransaksi: Transaksi, plat: string) => {
+    const jenisNama =
+      jenisList.find((j) => j.id_jenis === Number(idJenis))?.nama_jenis ||
+      dataTransaksi.kendaraan?.jenis?.nama_jenis ||
+      "KENDARAAN";
+    const areaNama =
+      areas.find((a) => a.id_area === Number(idArea))?.nama_area ||
+      dataTransaksi.area?.nama_area ||
+      "Area Parkir";
+
+    displayMasukChannel.emit({
+      screen: "masuk",
+      state: "processing",
+      plat_nomor: dataTransaksi.kendaraan?.plat_nomor || plat,
+      jenis: jenisNama,
+      area: areaNama,
+      kode_transaksi: dataTransaksi.kode_transaksi,
+      waktu_masuk: dataTransaksi.waktu_masuk,
+    });
+  };
+
+  const handlePrintTiket = (dataTransaksi: Transaksi, plat: string) => {
+    // Dengarkan event afterprint (ketika dialog cetak ditutup / selesai mencetak)
+    const onAfterPrint = () => {
+      window.removeEventListener("afterprint", onAfterPrint);
+      // HANYA SETELAH DIALOG CETAK DITUTUP/SELESAI, TAMPILKAN DI DISPLAY & BUKA PALANG!
+      emitToDisplay(dataTransaksi, plat);
+      toast.success("Tiket tercetak! Display pengendara aktif & palang dibuka.");
+    };
+
+    window.addEventListener("afterprint", onAfterPrint, { once: true });
+    window.print();
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanPlat = platNomor.trim().toUpperCase();
@@ -107,20 +141,11 @@ export default function GateMasukPage() {
 
       const dataTransaksi = res.data?.data || res.data;
       setTicketResult(dataTransaksi);
-      toast.success(`Kendaraan ${cleanPlat} berhasil didaftarkan!`);
+      toast.success(`Kendaraan ${cleanPlat} berhasil didaftarkan! Membuka dialog cetak...`);
 
-      displayMasukChannel.emit({
-        screen: "masuk",
-        state: "processing",
-        plat_nomor: cleanPlat,
-        jenis: jenisList.find((j) => j.id_jenis === Number(idJenis))?.nama_jenis,
-        area: areas.find((a) => a.id_area === Number(idArea))?.nama_area,
-        kode_transaksi: dataTransaksi.kode_transaksi,
-        waktu_masuk: dataTransaksi.waktu_masuk,
-      });
-
+      // Buka dialog print setelah elemen tiket dirender
       setTimeout(() => {
-        window.print();
+        handlePrintTiket(dataTransaksi, cleanPlat);
       }, 350);
 
       fetchMasterData();
@@ -364,8 +389,16 @@ export default function GateMasukPage() {
               </h3>
               <TiketMasukPrint
                 transaksi={ticketResult}
-                onPrintDone={handleResetForm}
+                onPrintDone={() => {
+                  emitToDisplay(ticketResult, platNomor);
+                }}
               />
+              <button
+                onClick={handleResetForm}
+                className="mt-3 w-full py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold transition-colors flex items-center justify-center gap-2"
+              >
+                <span>Selesai & Input Kendaraan Berikutnya</span>
+              </button>
             </div>
           ) : (
             <div className="neu-card rounded-3xl p-6">
