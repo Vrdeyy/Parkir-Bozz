@@ -36,7 +36,7 @@
     position: static;
     box-sizing: border-box;
     width: 72mm;
-    margin: 0;
+    margin: 0 auto;
     padding: 3mm;
     border: 0;
     border-radius: 0;
