@@ -74,19 +74,57 @@ export interface Transaksi {
 }
 
 export interface DashboardSummary {
-  omzet_hari_ini: number;
-  omzet_minggu_ini: number;
-  omzet_bulan_ini: number;
-  total_transaksi_hari_ini: number;
+  omzet: {
+    hari_ini: number;
+    minggu_ini: number;
+    bulan_ini: number;
+    catatan: string;
+  };
+  laba_kotor: number;
+  biaya_operasional: number | null;
+  laba_bersih: number | null;
   kendaraan_aktif: number;
-  transaksi_keluar_hari_ini: number;
-  area_parkir: {
+  okupasi_area: {
     id_area: number;
     nama_area: string;
     kapasitas: number;
     terisi: number;
-    persentase_okupansi: number;
+    persentase_terisi: number;
   }[];
+  transaksi_hari_ini: {
+    masuk: number;
+    keluar: number;
+  };
+}
+
+export interface DashboardChartPoint {
+  periode: string;
+  pemasukan: number;
+  jumlah_transaksi: number;
+}
+
+export interface DashboardReportSummary {
+  total_transaksi: number;
+  grand_total: number;
+  pemasukan: number;
+  total_tunai: number;
+  total_non_tunai: number;
+  rata_rata_transaksi: number;
+  laba_kotor: number;
+  biaya_operasional: number | null;
+  laba_bersih: number | null;
+}
+
+export interface DashboardReport {
+  message: string;
+  ringkasan: DashboardReportSummary;
+  data: unknown[];
+  pagination: {
+    total: number;
+    page: number;
+    limit: number;
+    total_pages: number;
+  };
 }
 
 export interface LogAktivitas {

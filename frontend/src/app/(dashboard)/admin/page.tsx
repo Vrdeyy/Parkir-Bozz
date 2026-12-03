@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
-import { DashboardSummary } from "@/types";
+import type { DashboardChartPoint, DashboardReport, DashboardSummary } from "@/types";
 import { formatRupiah } from "@/lib/utils";
 import WordReveal from "@/components/motion/WordReveal";
 import AnimatedCard from "@/components/motion/AnimatedCard";
@@ -11,7 +11,6 @@ import {
   DollarSign,
   Car,
   TrendingUp,
-  MapPin,
   ArrowUpRight,
   ShieldCheck,
   RefreshCw,
@@ -34,22 +33,33 @@ const RING_COLORS = ["#3b66f5", "#6366f1", "#10b981", "#f59e0b"];
 
 export default function AdminDashboardPage() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
-  const [grafikData, setGrafikData] = useState<any[]>([]);
+  const [laporan, setLaporan] = useState<DashboardReport | null>(null);
+  const [grafikData, setGrafikData] = useState<DashboardChartPoint[]>([]);
   const [tipeGrafik, setTipeGrafik] = useState<"harian" | "bulanan">("harian");
   const [loading, setLoading] = useState(true);
 
   const fetchAll = async () => {
     setLoading(true);
     try {
-      const [resSummary, resGrafik] = await Promise.allSettled([
+      const [resSummary, resLaporan, resGrafik] = await Promise.allSettled([
         api.get("/dashboard/summary"),
+        api.get("/dashboard/laporan-rekap"),
         api.get("/dashboard/grafik-pendapatan", { params: { interval: tipeGrafik } }),
       ]);
       if (resSummary.status === "fulfilled") {
-        setSummary(resSummary.value.data?.data || resSummary.value.data);
+        setSummary(resSummary.value.data?.data);
+      } else {
+        console.error("Gagal mengambil ringkasan dashboard", resSummary.reason);
+      }
+      if (resLaporan.status === "fulfilled") {
+        setLaporan(resLaporan.value.data);
+      } else {
+        console.error("Gagal mengambil rekap dashboard", resLaporan.reason);
       }
       if (resGrafik.status === "fulfilled") {
         setGrafikData(resGrafik.value.data?.data || []);
+      } else {
+        console.error("Gagal mengambil grafik pendapatan", resGrafik.reason);
       }
     } catch (err) {
       console.error(err);
@@ -62,11 +72,8 @@ export default function AdminDashboardPage() {
     fetchAll();
   }, [tipeGrafik]);
 
-  const areas = summary?.area_parkir || [];
-  const totalTerisi = areas.reduce((s, a) => s + (a.terisi || 0), 0);
-  const totalKapasitas = areas.reduce((s, a) => s + (a.kapasitas || 0), 0);
-  const overallPct =
-    totalKapasitas > 0 ? Math.round((totalTerisi / totalKapasitas) * 100) : 0;
+  const areas = summary?.okupasi_area || [];
+  const rekap = laporan?.ringkasan;
 
   return (
     <div className="space-y-6">
@@ -103,7 +110,7 @@ export default function AdminDashboardPage() {
                   <DollarSign className="w-5 h-5" />
                 </div>
                 <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-400 text-slate-950">
-                  +{summary?.transaksi_keluar_hari_ini || 0} Lunas
+                  Keluar: {summary?.transaksi_hari_ini.keluar ?? "—"}
                 </span>
               </div>
               <div>
@@ -111,7 +118,7 @@ export default function AdminDashboardPage() {
                   Omzet Hari Ini
                 </div>
                 <div className="text-2xl font-black font-mono tracking-tight mt-1">
-                  {formatRupiah(summary?.omzet_hari_ini || 0)}
+                  {summary ? formatRupiah(summary.omzet.hari_ini) : "—"}
                 </div>
                 <div className="text-[11px] text-blue-100/80 mt-1">
                   Pendapatan terkonfirmasi hari ini
@@ -136,10 +143,10 @@ export default function AdminDashboardPage() {
                   Total Omzet Bulanan
                 </div>
                 <div className="text-2xl font-black font-mono text-slate-900 tracking-tight mt-1">
-                  {formatRupiah(summary?.omzet_bulan_ini || 0)}
+                  {summary ? formatRupiah(summary.omzet.bulan_ini) : "—"}
                 </div>
                 <div className="text-[11px] text-slate-400 font-mono mt-1">
-                  Minggu ini: {formatRupiah(summary?.omzet_minggu_ini || 0)}
+                  Minggu ini: {summary ? formatRupiah(summary.omzet.minggu_ini) : "—"}
                 </div>
               </div>
             </div>
@@ -161,7 +168,7 @@ export default function AdminDashboardPage() {
                   Kendaraan Aktif
                 </div>
                 <div className="text-2xl font-black font-mono text-slate-900 tracking-tight mt-1">
-                  {summary?.kendaraan_aktif || 0}
+                  {summary?.kendaraan_aktif ?? "—"}
                 </div>
                 <div className="text-[11px] text-slate-400 mt-1">
                   Belum keluar gerbang
@@ -183,13 +190,13 @@ export default function AdminDashboardPage() {
               </div>
               <div>
                 <div className="text-xs font-semibold text-slate-500">
-                  Total Check-In
+                  Transaksi Masuk Hari Ini
                 </div>
                 <div className="text-2xl font-black font-mono text-slate-900 tracking-tight mt-1">
-                  {summary?.total_transaksi_hari_ini || 0}
+                  {summary?.transaksi_hari_ini.masuk ?? "—"}
                 </div>
                 <div className="text-[11px] text-slate-400 mt-1">
-                  Kendaraan masuk gate
+                  Kendaraan masuk sesuai ringkasan API
                 </div>
               </div>
             </div>
@@ -220,11 +227,11 @@ export default function AdminDashboardPage() {
               {/* Concentric SVG Rings */}
               <div className="relative w-36 h-36 shrink-0 flex items-center justify-center">
                 <svg viewBox="0 0 120 120" className="w-full h-full -rotate-90">
-                  {(areas.length > 0 ? areas.slice(0, 3) : [{ persentase_okupansi: 0 }]).map(
+                  {areas.slice(0, 3).map(
                     (area, idx) => {
                       const r = 48 - idx * 12;
                       const c = 2 * Math.PI * r;
-                      const pct = Math.min(100, Math.max(0, area.persentase_okupansi || 0));
+                      const pct = Math.min(100, Math.max(0, area.persentase_terisi || 0));
                       const offset = c - (pct / 100) * c;
                       return (
                         <g key={idx}>
@@ -253,23 +260,15 @@ export default function AdminDashboardPage() {
                   )}
                 </svg>
                 <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                  <span className="text-xl font-black font-mono text-slate-900">
-                    {overallPct}%
-                  </span>
-                  <span className="text-[10px] font-semibold text-slate-400">
-                    Terisi
-                  </span>
+                  <span className="text-[10px] font-semibold text-slate-500">Area</span>
+                  <span className="text-[10px] font-semibold text-slate-500">Parkir</span>
                 </div>
               </div>
 
               <div className="flex-1 space-y-2.5 min-w-0">
-                <div className="text-2xl font-black font-mono text-slate-900">
-                  {totalTerisi}
-                  <span className="text-sm font-semibold text-slate-400">
-                    {" "}
-                    / {totalKapasitas} slot
-                  </span>
-                </div>
+                {areas.length === 0 && (
+                  <p className="text-xs text-slate-400">Belum ada data area parkir.</p>
+                )}
                 {areas.slice(0, 3).map((area, idx) => (
                   <div
                     key={area.id_area}
@@ -285,11 +284,81 @@ export default function AdminDashboardPage() {
                       </span>
                     </div>
                     <span className="font-mono font-bold text-slate-900 shrink-0">
-                      {area.terisi}/{area.kapasitas}
+                      {area.persentase_terisi}% · {area.terisi}/{area.kapasitas}
                     </span>
                   </div>
                 ))}
               </div>
+            </div>
+          </div>
+        </AnimatedCard>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <AnimatedCard delay={0.28}>
+          <div className="neu-card rounded-3xl p-5 h-full">
+            <div className="text-xs font-semibold text-slate-500">Total Transaksi Lunas</div>
+            <div className="text-2xl font-black font-mono text-slate-900 mt-2">
+              {rekap?.total_transaksi ?? "—"}
+            </div>
+          </div>
+        </AnimatedCard>
+        <AnimatedCard delay={0.3}>
+          <div className="neu-card rounded-3xl p-5 h-full">
+            <div className="text-xs font-semibold text-slate-500">Total Pendapatan</div>
+            <div className="text-2xl font-black font-mono text-emerald-600 mt-2">
+              {rekap ? formatRupiah(rekap.grand_total) : "—"}
+            </div>
+          </div>
+        </AnimatedCard>
+        <AnimatedCard delay={0.32}>
+          <div className="neu-card rounded-3xl p-5 h-full">
+            <div className="text-xs font-semibold text-slate-500">Pembayaran Tunai</div>
+            <div className="text-2xl font-black font-mono text-slate-900 mt-2">
+              {rekap ? formatRupiah(rekap.total_tunai) : "—"}
+            </div>
+          </div>
+        </AnimatedCard>
+        <AnimatedCard delay={0.34}>
+          <div className="neu-card rounded-3xl p-5 h-full">
+            <div className="text-xs font-semibold text-slate-500">Pembayaran Non-Tunai</div>
+            <div className="text-2xl font-black font-mono text-slate-900 mt-2">
+              {rekap ? formatRupiah(rekap.total_non_tunai) : "—"}
+            </div>
+          </div>
+        </AnimatedCard>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <AnimatedCard delay={0.36}>
+          <div className="neu-card rounded-3xl p-5 h-full">
+            <div className="text-xs font-semibold text-slate-500">Rata-Rata per Transaksi</div>
+            <div className="text-xl font-black font-mono text-slate-900 mt-2">
+              {rekap ? formatRupiah(rekap.rata_rata_transaksi) : "—"}
+            </div>
+          </div>
+        </AnimatedCard>
+        <AnimatedCard delay={0.38}>
+          <div className="neu-card rounded-3xl p-5 h-full">
+            <div className="text-xs font-semibold text-slate-500">Laba Kotor</div>
+            <div className="text-xl font-black font-mono text-slate-900 mt-2">
+              {rekap ? formatRupiah(rekap.laba_kotor) : "—"}
+            </div>
+          </div>
+        </AnimatedCard>
+        <AnimatedCard delay={0.4}>
+          <div className="neu-card rounded-3xl p-5 h-full">
+            <div className="text-xs font-semibold text-slate-500">Biaya Operasional</div>
+            <div className="text-xl font-black font-mono text-slate-900 mt-2">
+              {rekap?.biaya_operasional == null ? "Belum tersedia" : formatRupiah(rekap.biaya_operasional)}
+            </div>
+          </div>
+        </AnimatedCard>
+        <AnimatedCard delay={0.42}>
+          <div className="neu-card rounded-3xl p-5 h-full">
+            <div className="text-xs font-semibold text-slate-500">Laba Bersih</div>
+            <div className="text-xl font-black font-mono text-slate-900 mt-2">
+              {rekap?.laba_bersih == null ? "Belum tersedia" : formatRupiah(rekap.laba_bersih)}
             </div>
           </div>
         </AnimatedCard>
