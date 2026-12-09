@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
+import { ThrottlerModule } from '@nestjs/throttler';
 
 import { PrismaModule } from '../prisma/prisma.module.js';
 import { AuthController } from './auth.controller.js';
@@ -16,6 +17,12 @@ import { LogAktivitasService } from '../log-aktivitas/log-aktivitas.service.js';
   imports: [
     ConfigModule,
     PrismaModule,
+    ThrottlerModule.forRoot([
+      {
+        ttl: 15 * 60 * 1000,
+        limit: 5,
+      },
+    ]),
     PassportModule.register({
       defaultStrategy: 'jwt',
     }),

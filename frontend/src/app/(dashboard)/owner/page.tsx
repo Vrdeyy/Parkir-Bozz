@@ -444,7 +444,7 @@ export default function OwnerDashboardPage() {
                       Laporan & Rekap Keuangan
                     </div>
                     <div className="text-[11px] text-slate-400">
-                      Audit tunai, QRIS & cetak
+                      Audit tunai, QRIS & ekspor Excel
                     </div>
                   </div>
                 </div>

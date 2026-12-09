@@ -59,9 +59,9 @@ export class TransaksiService {
                     );
                 }
 
-                if (!['admin', 'petugas'].includes(petugas.role)) {
+                if (!['petugas'].includes(petugas.role)) {
                     throw new ForbiddenException(
-                        'Akses hanya untuk admin dan petugas',
+                        'Akses hanya untuk petugas',
                     );
                 }
 
@@ -246,9 +246,9 @@ export class TransaksiService {
             );
         }
 
-        if (!['admin', 'petugas'].includes(petugas.role)) {
+        if (!['petugas'].includes(petugas.role)) {
             throw new ForbiddenException(
-                'Akses hanya untuk admin dan petugas',
+                'Akses hanya untuk petugas',
             );
         }
 

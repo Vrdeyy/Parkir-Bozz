@@ -6,8 +6,11 @@ import { formatRupiah, formatDateTime, formatDuration } from "@/lib/utils";
 import WordReveal from "@/components/motion/WordReveal";
 import AnimatedCard from "@/components/motion/AnimatedCard";
 import { toast } from "sonner";
+import { isAxiosError } from "axios";
+import XLSX from "xlsx-js-style";
+import type { CellStyle, WorkSheet } from "xlsx-js-style";
 import {
-  Printer,
+  FileSpreadsheet,
   DollarSign,
   Banknote,
   QrCode,
@@ -25,15 +28,82 @@ import {
   CartesianGrid,
 } from "recharts";
 
+type ExportTransaction = {
+  kode_transaksi: string;
+  waktu_masuk: string;
+  waktu_keluar: string | null;
+  waktu_bayar: string | null;
+  durasi_jam: number | string;
+  tarif_per_jam_snapshot: number | string;
+  biaya_total: number | string;
+  jumlah_bayar: number | string | null;
+  kembalian: number | string | null;
+  metode_pembayaran: string | null;
+  status_pembayaran: string;
+  kendaraan?: {
+    plat_nomor: string;
+    jenis?: { nama_jenis: string } | null;
+  } | null;
+  area?: { nama_area: string } | null;
+  user_masuk?: { nama_lengkap: string } | null;
+  user_keluar?: { nama_lengkap: string } | null;
+};
+
+type ExportReportResponse = {
+  ringkasan: {
+    total_transaksi: number;
+    grand_total: number | string;
+    total_tunai: number | string;
+    total_non_tunai: number | string;
+    rata_rata_transaksi: number | string;
+  };
+  data: ExportTransaction[];
+  pagination: { total_pages: number };
+};
+
+type ReportPeriodPreset = "semua" | "minggu_ini" | "bulan_ini" | "custom";
+
+const applyCellStyle = (
+  sheet: WorkSheet,
+  address: string,
+  style: CellStyle,
+) => {
+  const cell = sheet[address];
+  if (cell && typeof cell === "object" && "v" in cell) {
+    cell.s = style;
+  }
+};
+
+const applyRowStyle = (
+  sheet: WorkSheet,
+  row: number,
+  startColumn: number,
+  endColumn: number,
+  style: CellStyle,
+) => {
+  for (let column = startColumn; column <= endColumn; column += 1) {
+    applyCellStyle(sheet, XLSX.utils.encode_cell({ r: row - 1, c: column }), style);
+  }
+};
+
+const formatDateInput = (date: Date) =>
+  [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+
 export default function LaporanRekapAdminPage() {
   const [laporan, setLaporan] = useState<any | null>(null);
   const [grafikData, setGrafikData] = useState<any[]>([]);
   const [tipeGrafik, setTipeGrafik] = useState<"harian" | "bulanan">("harian");
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
 
   // Filters
   const [tanggalMulai, setTanggalMulai] = useState("");
   const [tanggalSelesai, setTanggalSelesai] = useState("");
+  const [periodPreset, setPeriodPreset] = useState<ReportPeriodPreset>("semua");
   const [metode, setMetode] = useState("");
   const [idArea, setIdArea] = useState("");
   const [areas, setAreas] = useState<any[]>([]);
@@ -44,18 +114,31 @@ export default function LaporanRekapAdminPage() {
       .catch(() => {});
   }, []);
 
-  const fetchData = async () => {
+  const fetchData = async (
+    dateRange: { tanggal_mulai: string; tanggal_selesai: string } = {
+      tanggal_mulai: tanggalMulai,
+      tanggal_selesai: tanggalSelesai,
+    },
+  ) => {
     setLoading(true);
     try {
       const params: any = {};
-      if (tanggalMulai) params.tanggal_mulai = tanggalMulai;
-      if (tanggalSelesai) params.tanggal_selesai = tanggalSelesai;
+      if (dateRange.tanggal_mulai) {
+        params.tanggal_mulai = dateRange.tanggal_mulai;
+      }
+      if (dateRange.tanggal_selesai) {
+        params.tanggal_selesai = dateRange.tanggal_selesai;
+      }
       if (metode) params.metode_pembayaran = metode;
       if (idArea) params.id_area = Number(idArea);
 
       const grafikParams: any = { interval: tipeGrafik };
-      if (tanggalMulai) grafikParams.tanggal_mulai = tanggalMulai;
-      if (tanggalSelesai) grafikParams.tanggal_selesai = tanggalSelesai;
+      if (dateRange.tanggal_mulai) {
+        grafikParams.tanggal_mulai = dateRange.tanggal_mulai;
+      }
+      if (dateRange.tanggal_selesai) {
+        grafikParams.tanggal_selesai = dateRange.tanggal_selesai;
+      }
       if (idArea) grafikParams.id_area = Number(idArea);
 
       const [resLaporan, resGrafik] = await Promise.allSettled([
@@ -85,8 +168,295 @@ export default function LaporanRekapAdminPage() {
     fetchData();
   };
 
-  const handlePrint = () => {
-    window.print();
+  const handlePeriodPresetChange = (preset: ReportPeriodPreset) => {
+    setPeriodPreset(preset);
+    if (preset === "custom") return;
+
+    if (preset === "semua") {
+      setTanggalMulai("");
+      setTanggalSelesai("");
+      fetchData({ tanggal_mulai: "", tanggal_selesai: "" });
+      return;
+    }
+
+    const now = new Date();
+    const start = new Date(now.getFullYear(), now.getMonth(), 1);
+    if (preset === "minggu_ini") {
+      const daysSinceMonday = (now.getDay() + 6) % 7;
+      start.setDate(now.getDate() - daysSinceMonday);
+    }
+    const range = {
+      tanggal_mulai: formatDateInput(start),
+      tanggal_selesai: formatDateInput(now),
+    };
+
+    setTanggalMulai(range.tanggal_mulai);
+    setTanggalSelesai(range.tanggal_selesai);
+    fetchData(range);
+  };
+
+  const handleExportExcel = async () => {
+    setExporting(true);
+    try {
+      const params: Record<string, string | number> = {
+        page: 1,
+        limit: 100,
+      };
+      if (tanggalMulai) params.tanggal_mulai = tanggalMulai;
+      if (tanggalSelesai) params.tanggal_selesai = tanggalSelesai;
+      if (metode) params.metode_pembayaran = metode;
+      if (idArea) params.id_area = Number(idArea);
+
+      const firstPage = await api.get<ExportReportResponse>(
+        "/dashboard/laporan-rekap",
+        { params },
+      );
+      const report = firstPage.data;
+      const transactions = [...report.data];
+
+      for (let page = 2; page <= report.pagination.total_pages; page += 1) {
+        const response = await api.get<ExportReportResponse>(
+          "/dashboard/laporan-rekap",
+          { params: { ...params, page } },
+        );
+        transactions.push(...response.data.data);
+      }
+
+      const summary = report.ringkasan;
+      const selectedArea = areas.find(
+        (area) => String(area.id_area) === idArea,
+      );
+      const workbook = XLSX.utils.book_new();
+
+      const summarySheet = XLSX.utils.aoa_to_sheet(
+        [
+          ["LAPORAN PENDAPATAN PARKIR"],
+          ["Waktu Ekspor", formatDateTime(new Date().toISOString())],
+          [],
+          ["FILTER LAPORAN"],
+          [
+            "Mulai",
+            tanggalMulai || "Semua",
+            "Sampai",
+            tanggalSelesai || "Semua",
+          ],
+          [
+            "Metode Pembayaran",
+            metode || "Semua",
+            "Area Parkir",
+            selectedArea?.nama_area || (idArea ? `Area ${idArea}` : "Semua"),
+          ],
+          [],
+          ["RINGKASAN PENDAPATAN"],
+          [
+            "Transaksi Lunas",
+            "Total Pendapatan",
+            "Pembayaran Tunai",
+            "Pembayaran QRIS",
+            "Rata-rata per Transaksi",
+          ],
+          [
+            summary.total_transaksi,
+            Number(summary.grand_total),
+            Number(summary.total_tunai),
+            Number(summary.total_non_tunai),
+            Number(summary.rata_rata_transaksi),
+          ],
+        ],
+      );
+      summarySheet["!cols"] = [
+        { wch: 26 },
+        { wch: 24 },
+        { wch: 22 },
+        { wch: 24 },
+        { wch: 28 },
+      ];
+      summarySheet["!merges"] = [
+        { s: { r: 0, c: 0 }, e: { r: 0, c: 4 } },
+        { s: { r: 3, c: 0 }, e: { r: 3, c: 4 } },
+        { s: { r: 7, c: 0 }, e: { r: 7, c: 4 } },
+      ];
+      summarySheet["!rows"] = [
+        { hpt: 34 },
+        { hpt: 22 },
+        { hpt: 10 },
+        { hpt: 24 },
+        { hpt: 22 },
+        { hpt: 22 },
+        { hpt: 10 },
+        { hpt: 24 },
+        { hpt: 30 },
+        { hpt: 28 },
+      ];
+      const titleStyle: CellStyle = {
+        font: { name: "Aptos Display", sz: 18, bold: true, color: { rgb: "FFFFFF" } },
+        fill: { patternType: "solid", fgColor: { rgb: "0F172A" } },
+        alignment: { vertical: "center" },
+      };
+      const sectionStyle: CellStyle = {
+        font: { name: "Aptos", sz: 11, bold: true, color: { rgb: "FFFFFF" } },
+        fill: { patternType: "solid", fgColor: { rgb: "1D4ED8" } },
+        alignment: { vertical: "center" },
+      };
+      const filterLabelStyle: CellStyle = {
+        font: { bold: true, color: { rgb: "334155" } },
+        fill: { patternType: "solid", fgColor: { rgb: "EFF6FF" } },
+      };
+      const metricHeaderStyle: CellStyle = {
+        font: { bold: true, color: { rgb: "FFFFFF" } },
+        fill: { patternType: "solid", fgColor: { rgb: "0F766E" } },
+        alignment: { horizontal: "center", vertical: "center", wrapText: true },
+      };
+      const metricValueStyle: CellStyle = {
+        font: { bold: true, color: { rgb: "0F172A" } },
+        fill: { patternType: "solid", fgColor: { rgb: "F0FDFA" } },
+        alignment: { horizontal: "center", vertical: "center" },
+        border: {
+          bottom: { style: "thin", color: { rgb: "99F6E4" } },
+        },
+      };
+
+      applyCellStyle(summarySheet, "A1", titleStyle);
+      applyCellStyle(summarySheet, "A4", sectionStyle);
+      applyCellStyle(summarySheet, "A8", sectionStyle);
+      for (const address of ["A5", "C5", "A6", "C6"]) {
+        applyCellStyle(summarySheet, address, filterLabelStyle);
+      }
+      applyRowStyle(summarySheet, 9, 0, 4, metricHeaderStyle);
+      applyRowStyle(summarySheet, 10, 0, 4, metricValueStyle);
+      for (const address of ["B10", "C10", "D10", "E10"]) {
+        const cell = summarySheet[address];
+        if (cell && typeof cell === "object" && "v" in cell) {
+          cell.z = '"Rp" #,##0';
+        }
+      }
+      XLSX.utils.book_append_sheet(workbook, summarySheet, "Ringkasan");
+
+      const transactionRows = [
+        [
+          "Kode Transaksi",
+          "Plat Nomor",
+          "Jenis Kendaraan",
+          "Area Parkir",
+          "Waktu Masuk",
+          "Waktu Keluar",
+          "Waktu Bayar",
+          "Durasi (Jam)",
+          "Tarif/Jam",
+          "Biaya Total",
+          "Metode Pembayaran",
+          "Status Pembayaran",
+          "Jumlah Bayar",
+          "Kembalian",
+          "Petugas Masuk",
+          "Petugas Keluar",
+        ],
+        ...transactions.map((item) => [
+          item.kode_transaksi,
+          item.kendaraan?.plat_nomor || "-",
+          item.kendaraan?.jenis?.nama_jenis || "-",
+          item.area?.nama_area || "-",
+          item.waktu_masuk ? new Date(item.waktu_masuk) : null,
+          item.waktu_keluar ? new Date(item.waktu_keluar) : null,
+          item.waktu_bayar ? new Date(item.waktu_bayar) : null,
+          Number(item.durasi_jam),
+          Number(item.tarif_per_jam_snapshot),
+          Number(item.biaya_total),
+          item.metode_pembayaran || "-",
+          item.status_pembayaran,
+          item.jumlah_bayar == null ? null : Number(item.jumlah_bayar),
+          item.kembalian == null ? null : Number(item.kembalian),
+          item.user_masuk?.nama_lengkap || "-",
+          item.user_keluar?.nama_lengkap || "-",
+        ]),
+      ];
+      const transactionSheet = XLSX.utils.aoa_to_sheet(transactionRows, {
+        cellDates: true,
+        dateNF: "dd/mm/yyyy hh:mm",
+      });
+      transactionSheet["!cols"] = [
+        { wch: 24 },
+        { wch: 16 },
+        { wch: 20 },
+        { wch: 22 },
+        { wch: 20 },
+        { wch: 20 },
+        { wch: 20 },
+        { wch: 14 },
+        { wch: 14 },
+        { wch: 16 },
+        { wch: 20 },
+        { wch: 20 },
+        { wch: 16 },
+        { wch: 16 },
+        { wch: 24 },
+        { wch: 24 },
+      ];
+      const lastColumn = XLSX.utils.encode_col(transactionRows[0].length - 1);
+      transactionSheet["!autofilter"] = {
+        ref: `A1:${lastColumn}${transactionRows.length}`,
+      };
+      transactionSheet["!rows"] = [{ hpt: 32 }];
+      const transactionHeaderStyle: CellStyle = {
+        font: { name: "Aptos", sz: 10, bold: true, color: { rgb: "FFFFFF" } },
+        fill: { patternType: "solid", fgColor: { rgb: "0F172A" } },
+        alignment: { horizontal: "center", vertical: "center", wrapText: true },
+        border: {
+          bottom: { style: "medium", color: { rgb: "10B981" } },
+        },
+      };
+      const evenRowStyle: CellStyle = {
+        fill: { patternType: "solid", fgColor: { rgb: "F8FAFC" } },
+      };
+      applyRowStyle(transactionSheet, 1, 0, transactionRows[0].length - 1, transactionHeaderStyle);
+      for (let row = 1; row < transactionRows.length; row += 1) {
+        if (row % 2 === 0) {
+          applyRowStyle(
+            transactionSheet,
+            row + 1,
+            0,
+            transactionRows[0].length - 1,
+            evenRowStyle,
+          );
+        }
+        for (const column of [4, 5, 6]) {
+          const cell = transactionSheet[XLSX.utils.encode_cell({ r: row, c: column })];
+          if (cell && typeof cell === "object" && "v" in cell) {
+            cell.z = "dd/mm/yyyy hh:mm";
+          }
+        }
+        for (const column of [8, 9, 12, 13]) {
+          const cell = transactionSheet[XLSX.utils.encode_cell({ r: row, c: column })];
+          if (cell && typeof cell === "object" && "v" in cell) {
+            cell.z = '"Rp" #,##0';
+          }
+        }
+      }
+      XLSX.utils.book_append_sheet(workbook, transactionSheet, "Detail Transaksi");
+
+      const now = new Date();
+      const filenameDate = [
+        now.getFullYear(),
+        String(now.getMonth() + 1).padStart(2, "0"),
+        String(now.getDate()).padStart(2, "0"),
+      ].join("-");
+      const filename = `laporan-parkir-${filenameDate}.xlsx`;
+      XLSX.writeFile(workbook, filename, { bookType: "xlsx", cellDates: true });
+      toast.success(`${transactions.length} transaksi diekspor ke Excel`);
+    } catch (error) {
+      const responseMessage = isAxiosError(error)
+        ? error.response?.data?.message
+        : undefined;
+      toast.error(
+        Array.isArray(responseMessage)
+          ? responseMessage.join(", ")
+          : typeof responseMessage === "string"
+            ? responseMessage
+            : "Gagal mengekspor laporan ke Excel",
+      );
+    } finally {
+      setExporting(false);
+    }
   };
 
   const ringkasan = laporan?.ringkasan || {
@@ -119,11 +489,12 @@ export default function LaporanRekapAdminPage() {
           </div>
           <div className="flex items-center gap-2">
             <button
-              onClick={handlePrint}
-              className="btn-3d-royal px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5"
+              onClick={handleExportExcel}
+              disabled={exporting || loading}
+              className="btn-3d-royal px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <Printer className="w-4 h-4" />
-              <span>Cetak Rekap Laporan</span>
+              <FileSpreadsheet className="w-4 h-4" />
+              <span>{exporting ? "Menyiapkan Excel..." : "Download Excel"}</span>
             </button>
           </div>
         </div>
@@ -261,8 +632,33 @@ export default function LaporanRekapAdminPage() {
         <div className="neu-card rounded-3xl p-5">
         <form
           onSubmit={handleFilterSubmit}
-          className="grid grid-cols-1 sm:grid-cols-5 gap-3 items-end"
+          className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-6 gap-3 items-end"
         >
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+              Periode Cepat
+            </label>
+            <select
+              value={periodPreset}
+              onChange={(e) => {
+                const value = e.target.value;
+                if (
+                  value === "semua" ||
+                  value === "minggu_ini" ||
+                  value === "bulan_ini" ||
+                  value === "custom"
+                ) {
+                  handlePeriodPresetChange(value);
+                }
+              }}
+              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-xs font-semibold focus:outline-none focus:border-blue-400"
+            >
+              <option value="semua">Semua Waktu</option>
+              <option value="minggu_ini">Minggu Ini</option>
+              <option value="bulan_ini">Bulan Ini</option>
+              <option value="custom">Rentang Manual</option>
+            </select>
+          </div>
           <div>
             <label className="block text-[11px] font-semibold text-slate-500 mb-1">
               Dari Tanggal
@@ -270,7 +666,10 @@ export default function LaporanRekapAdminPage() {
             <input
               type="date"
               value={tanggalMulai}
-              onChange={(e) => setTanggalMulai(e.target.value)}
+              onChange={(e) => {
+                setTanggalMulai(e.target.value);
+                setPeriodPreset("custom");
+              }}
               className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-xs font-mono focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-200"
             />
           </div>
@@ -282,7 +681,10 @@ export default function LaporanRekapAdminPage() {
             <input
               type="date"
               value={tanggalSelesai}
-              onChange={(e) => setTanggalSelesai(e.target.value)}
+              onChange={(e) => {
+                setTanggalSelesai(e.target.value);
+                setPeriodPreset("custom");
+              }}
               className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-xs font-mono focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-200"
             />
           </div>

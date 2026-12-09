@@ -7,6 +7,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import { Request } from 'express';
 import { AuthService } from './auth.service.js';
 import { LoginDto } from './dto/login.dto.js';
@@ -31,6 +32,7 @@ export class AuthController {
 
   @ApiOperation({ summary: 'Login user untuk mendapatkan JWT Access Token' })
   @Post('login')
+  @UseGuards(ThrottlerGuard)
   login(@Body() dto: LoginDto) {
     return this.authService.login(dto);
   }
@@ -45,7 +47,7 @@ export class AuthController {
 
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Test endpoint khusus role Admin' })
-  @Get('admin-only')
+  @Get('admin')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.admin)
   adminOnly() {
@@ -56,7 +58,7 @@ export class AuthController {
 
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Test endpoint khusus role Petugas' })
-  @Get('petugas-only')
+  @Get('petugas')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.petugas)
   petugasOnly() {
@@ -67,7 +69,7 @@ export class AuthController {
 
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({ summary: 'Test endpoint khusus role Owner' })
-  @Get('owner-only')
+  @Get('owner')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(Role.owner)
   ownerOnly() {
