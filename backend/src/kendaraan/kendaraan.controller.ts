@@ -8,6 +8,7 @@ import {
     Body,
     Param,
     ParseIntPipe,
+    Query,
     UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -15,6 +16,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { KendaraanService } from './kendaraan.service.js';
 import { CreateKendaraanDto } from './dto/create-kendaraan.dto.js';
 import { UpdateKendaraanDto } from './dto/update-kendaraan.dto.js';
+import { FilterKendaraanDto } from './dto/filter-kendaraan.dto.js';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
@@ -33,8 +35,8 @@ export class KendaraanController {
 
     @ApiOperation({ summary: 'Mendapatkan daftar seluruh kendaraan (Khusus Admin)' })
     @Get()
-    findAll() {
-        return this.kendaraanService.findAll();
+    findAll(@Query() filter: FilterKendaraanDto) {
+        return this.kendaraanService.findAll(filter);
     }
 
     @ApiOperation({ summary: 'Mendapatkan detail kendaraan berdasarkan ID (Khusus Admin)' })

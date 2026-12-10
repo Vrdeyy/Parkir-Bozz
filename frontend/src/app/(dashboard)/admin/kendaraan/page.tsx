@@ -4,13 +4,28 @@ import React, { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { Kendaraan, JenisKendaraan } from "@/types";
 import { toast } from "sonner";
-import { Car, Search, RefreshCw, Trash2, Edit2, Plus, X } from "lucide-react";
+import {
+  Car,
+  Search,
+  RefreshCw,
+  Trash2,
+  Edit2,
+  Plus,
+  X,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 
 export default function MasterKendaraanPage() {
   const [kendaraanList, setKendaraanList] = useState<Kendaraan[]>([]);
   const [jenisList, setJenisList] = useState<JenisKendaraan[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalKendaraan, setTotalKendaraan] = useState(0);
+  const limit = 20;
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editId, setEditId] = useState<number | null>(null);
@@ -19,18 +34,33 @@ export default function MasterKendaraanPage() {
   const [warna, setWarna] = useState("");
   const [pemilik, setPemilik] = useState("");
 
-  const fetchData = async () => {
+  const fetchData = async (targetPage = page, searchTerm = appliedSearch) => {
     setLoading(true);
     try {
       const [resKendaraan, resJenis] = await Promise.all([
-        api.get("/kendaraan"),
+        api.get("/kendaraan", {
+          params: {
+            page: targetPage,
+            limit,
+            ...(searchTerm && { search: searchTerm }),
+          },
+        }),
         api.get("/jenis-kendaraan"),
       ]);
-      setKendaraanList(resKendaraan.data?.data || resKendaraan.data || []);
+      const kendaraanData =
+        resKendaraan.data?.data || resKendaraan.data || [];
+      setKendaraanList(Array.isArray(kendaraanData) ? kendaraanData : []);
+      const pagination = resKendaraan.data?.pagination;
+      const responseTotalPages = pagination?.total_pages || 0;
+      setTotalPages(responseTotalPages);
+      setTotalKendaraan(pagination?.total || 0);
       const jenisData = resJenis.data?.data || resJenis.data || [];
       setJenisList(jenisData);
       if (jenisData.length > 0 && !idJenis) {
         setIdJenis(jenisData[0].id_jenis);
+      }
+      if (targetPage > Math.max(responseTotalPages, 1)) {
+        setPage(Math.max(responseTotalPages, 1));
       }
     } catch (err: any) {
       toast.error("Gagal mengambil data kendaraan");
@@ -40,8 +70,19 @@ export default function MasterKendaraanPage() {
   };
 
   useEffect(() => {
-    fetchData();
-  }, []);
+    fetchData(page, appliedSearch);
+  }, [page, appliedSearch]);
+
+  const handleSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const nextSearch = search.trim();
+    if (page !== 1) setPage(1);
+    if (nextSearch === appliedSearch && page === 1) {
+      fetchData(1, nextSearch);
+    } else {
+      setAppliedSearch(nextSearch);
+    }
+  };
 
   const handleOpenModal = (k?: Kendaraan) => {
     if (k) {
@@ -83,7 +124,7 @@ export default function MasterKendaraanPage() {
         toast.success("Kendaraan baru berhasil ditambahkan!");
       }
       setModalOpen(false);
-      fetchData();
+      fetchData(page, appliedSearch);
     } catch (err: any) {
       const msg = err.response?.data?.message || "Gagal menyimpan kendaraan";
       toast.error(Array.isArray(msg) ? msg.join(", ") : msg);
@@ -95,18 +136,12 @@ export default function MasterKendaraanPage() {
     try {
       await api.delete(`/kendaraan/${id}`);
       toast.success("Kendaraan berhasil dihapus!");
-      fetchData();
+      fetchData(page, appliedSearch);
     } catch (err: any) {
       const msg = err.response?.data?.message || "Gagal menghapus kendaraan";
       toast.error(Array.isArray(msg) ? msg.join(", ") : msg);
     }
   };
-
-  const filtered = kendaraanList.filter(
-    (k) =>
-      k.plat_nomor.toLowerCase().includes(search.toLowerCase()) ||
-      (k.pemilik && k.pemilik.toLowerCase().includes(search.toLowerCase()))
-  );
 
   return (
     <div className="space-y-6">
@@ -123,7 +158,7 @@ export default function MasterKendaraanPage() {
         </div>
         <div className="flex items-center gap-2 self-start">
           <button
-            onClick={fetchData}
+            onClick={() => fetchData(page, appliedSearch)}
             className="px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 border border-slate-200 bg-white hover:bg-blue-50 text-slate-700 transition-colors"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
@@ -141,16 +176,22 @@ export default function MasterKendaraanPage() {
 
       {/* Filter / Search Bar */}
       <div className="neu-card rounded-3xl p-4">
-        <div className="relative">
+        <form onSubmit={handleSearch} className="relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Cari Plat Nomor atau Nama Pemilik..."
-            className="w-full pl-10 pr-4 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-xs font-mono focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-200"
+            className="w-full pl-10 pr-20 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-xs font-mono focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-200"
           />
-        </div>
+          <button
+            type="submit"
+            className="absolute right-2 top-1.5 px-3 py-1 rounded-lg bg-white border border-slate-200 text-slate-600 hover:bg-blue-50"
+          >
+            Cari
+          </button>
+        </form>
       </div>
 
       {/* Tabel Kendaraan */}
@@ -174,14 +215,14 @@ export default function MasterKendaraanPage() {
                     Memuat data kendaraan...
                   </td>
                 </tr>
-              ) : filtered.length === 0 ? (
+              ) : kendaraanList.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="p-8 text-center text-slate-400 font-mono">
                     Tidak ada kendaraan ditemukan.
                   </td>
                 </tr>
               ) : (
-                filtered.map((k) => (
+                kendaraanList.map((k) => (
                   <tr key={k.id_kendaraan} className="hover:bg-blue-50/40">
                     <td className="p-4 font-mono text-slate-400">
                       #{k.id_kendaraan}
@@ -221,6 +262,31 @@ export default function MasterKendaraanPage() {
               )}
             </tbody>
           </table>
+        </div>
+        <div className="p-4 bg-slate-50/60 border-t border-slate-200/80 flex items-center justify-between text-xs text-slate-500 font-mono">
+          <div>
+            Halaman {page} dari {Math.max(totalPages, 1)} ({totalKendaraan} total kendaraan)
+          </div>
+          <div className="flex gap-2">
+            <button
+              onClick={() => setPage((current) => Math.max(1, current - 1))}
+              disabled={page <= 1 || loading}
+              className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-blue-50 disabled:opacity-40 transition-colors"
+              aria-label="Halaman sebelumnya"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() =>
+                setPage((current) => Math.min(Math.max(totalPages, 1), current + 1))
+              }
+              disabled={page >= totalPages || loading}
+              className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-blue-50 disabled:opacity-40 transition-colors"
+              aria-label="Halaman berikutnya"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </div>
 

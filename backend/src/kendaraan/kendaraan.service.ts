@@ -9,25 +9,54 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateKendaraanDto } from './dto/create-kendaraan.dto.js';
 import { UpdateKendaraanDto } from './dto/update-kendaraan.dto.js';
+import { FilterKendaraanDto } from './dto/filter-kendaraan.dto.js';
 
 @Injectable()
 export class KendaraanService {
     constructor(private readonly prisma: PrismaService) { }
 
-    async findAll() {
-        return this.prisma.kendaraan.findMany({
-            include: {
-                jenis: true,
-                user: {
-                    select: {
-                        id_user: true,
-                        nama_lengkap: true,
-                        username: true,
+    async findAll(filter: FilterKendaraanDto) {
+        const { search, page = 1, limit = 20 } = filter;
+        const where: Prisma.KendaraanWhereInput = search
+            ? {
+                  OR: [
+                      { plat_nomor: { contains: search } },
+                      { pemilik: { contains: search } },
+                  ],
+              }
+            : {};
+        const skip = (page - 1) * limit;
+
+        const [total, kendaraan] = await this.prisma.$transaction([
+            this.prisma.kendaraan.count({ where }),
+            this.prisma.kendaraan.findMany({
+                where,
+                skip,
+                take: limit,
+                include: {
+                    jenis: true,
+                    user: {
+                        select: {
+                            id_user: true,
+                            nama_lengkap: true,
+                            username: true,
+                        },
                     },
                 },
+                orderBy: { id_kendaraan: 'desc' },
+            }),
+        ]);
+
+        return {
+            message: 'Data kendaraan berhasil ditemukan',
+            data: kendaraan,
+            pagination: {
+                total,
+                page,
+                limit,
+                total_pages: Math.ceil(total / limit),
             },
-            orderBy: { id_kendaraan: 'desc' },
-        });
+        };
     }
 
     async findOne(id: number) {
