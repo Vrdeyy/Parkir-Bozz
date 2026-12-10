@@ -3,7 +3,12 @@
 import React, { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { Transaksi } from "@/types";
-import { formatRupiah, formatDateTime, formatDuration } from "@/lib/utils";
+import {
+  formatRupiah,
+  formatDateTime,
+  formatDuration,
+  getTodayDateInput,
+} from "@/lib/utils";
 import { toast } from "sonner";
 import WordReveal from "@/components/motion/WordReveal";
 import AnimatedCard from "@/components/motion/AnimatedCard";
@@ -20,6 +25,7 @@ import {
 } from "lucide-react";
 
 export default function RiwayatTransaksiPage() {
+  const today = getTodayDateInput();
   const [transaksiList, setTransaksiList] = useState<Transaksi[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -131,6 +137,7 @@ export default function RiwayatTransaksiPage() {
           <input
             type="date"
             value={tanggalMulai}
+            max={today}
             onChange={(e) => setTanggalMulai(e.target.value)}
             title="Dari Tanggal"
             className="w-full sm:w-36 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-xs font-mono focus:outline-none focus:border-blue-400"
@@ -139,6 +146,7 @@ export default function RiwayatTransaksiPage() {
           <input
             type="date"
             value={tanggalSelesai}
+            max={today}
             onChange={(e) => setTanggalSelesai(e.target.value)}
             title="Sampai Tanggal"
             className="w-full sm:w-36 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-xs font-mono focus:outline-none focus:border-blue-400"

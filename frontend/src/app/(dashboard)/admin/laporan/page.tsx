@@ -2,7 +2,12 @@
 
 import React, { useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { formatRupiah, formatDateTime, formatDuration } from "@/lib/utils";
+import {
+  formatRupiah,
+  formatDateTime,
+  formatDuration,
+  getTodayDateInput,
+} from "@/lib/utils";
 import WordReveal from "@/components/motion/WordReveal";
 import AnimatedCard from "@/components/motion/AnimatedCard";
 import { toast } from "sonner";
@@ -17,6 +22,7 @@ import {
   Calendar,
   RefreshCw,
   BarChart3,
+  Printer,
 } from "lucide-react";
 import {
   ResponsiveContainer,
@@ -30,6 +36,7 @@ import {
 
 type ExportTransaction = {
   kode_transaksi: string;
+  status: string;
   waktu_masuk: string;
   waktu_keluar: string | null;
   waktu_bayar: string | null;
@@ -93,12 +100,24 @@ const formatDateInput = (date: Date) =>
     String(date.getDate()).padStart(2, "0"),
   ].join("-");
 
+const formatReportDate = (date: string) =>
+  date
+    ? new Intl.DateTimeFormat("id-ID").format(new Date(`${date}T00:00:00`))
+    : "Semua";
+
 export default function LaporanRekapAdminPage() {
+  const today = getTodayDateInput();
   const [laporan, setLaporan] = useState<any | null>(null);
   const [grafikData, setGrafikData] = useState<any[]>([]);
   const [tipeGrafik, setTipeGrafik] = useState<"harian" | "bulanan">("harian");
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
+  const [printing, setPrinting] = useState(false);
+  const [printData, setPrintData] = useState<{
+    transactions: ExportTransaction[];
+    summary: ExportReportResponse["ringkasan"];
+    detailTotals: { total: number; tunai: number; nonTunai: number };
+  } | null>(null);
 
   // Filters
   const [tanggalMulai, setTanggalMulai] = useState("");
@@ -163,6 +182,16 @@ export default function LaporanRekapAdminPage() {
     fetchData();
   }, [metode, idArea, tipeGrafik]);
 
+  useEffect(() => {
+    if (!printData) return;
+
+    const handleAfterPrint = () => setPrintData(null);
+    window.addEventListener("afterprint", handleAfterPrint, { once: true });
+    window.print();
+
+    return () => window.removeEventListener("afterprint", handleAfterPrint);
+  }, [printData]);
+
   const handleFilterSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     fetchData();
@@ -195,34 +224,59 @@ export default function LaporanRekapAdminPage() {
     fetchData(range);
   };
 
+  const fetchAllReportTransactions = async () => {
+    const params: Record<string, string | number> = { page: 1, limit: 100 };
+    if (tanggalMulai) params.tanggal_mulai = tanggalMulai;
+    if (tanggalSelesai) params.tanggal_selesai = tanggalSelesai;
+    if (metode) params.metode_pembayaran = metode;
+    if (idArea) params.id_area = Number(idArea);
+
+    const firstPage = await api.get<ExportReportResponse>(
+      "/dashboard/laporan-rekap",
+      { params },
+    );
+    const report = firstPage.data;
+    const transactions = [...report.data];
+
+    for (let page = 2; page <= report.pagination.total_pages; page += 1) {
+      const response = await api.get<ExportReportResponse>(
+        "/dashboard/laporan-rekap",
+        { params: { ...params, page } },
+      );
+      transactions.push(...response.data.data);
+    }
+
+    const detailTotals = transactions.reduce(
+      (totals, item) => {
+        const amount = Number(item.biaya_total);
+        totals.total += amount;
+        if (item.metode_pembayaran === "tunai") totals.tunai += amount;
+        if (item.metode_pembayaran === "non_tunai") totals.nonTunai += amount;
+        return totals;
+      },
+      { total: 0, tunai: 0, nonTunai: 0 },
+    );
+    const matchesSummary =
+      transactions.length === Number(report.ringkasan.total_transaksi) &&
+      detailTotals.total === Number(report.ringkasan.grand_total) &&
+      detailTotals.tunai === Number(report.ringkasan.total_tunai) &&
+      detailTotals.nonTunai === Number(report.ringkasan.total_non_tunai);
+
+    if (!matchesSummary) {
+      throw new Error(
+        "Data transaksi tidak cocok dengan ringkasan keuangan. Muat ulang laporan lalu coba lagi.",
+      );
+    }
+
+    return { transactions, summary: report.ringkasan, detailTotals };
+  };
+
   const handleExportExcel = async () => {
     setExporting(true);
     try {
-      const params: Record<string, string | number> = {
-        page: 1,
-        limit: 100,
-      };
-      if (tanggalMulai) params.tanggal_mulai = tanggalMulai;
-      if (tanggalSelesai) params.tanggal_selesai = tanggalSelesai;
-      if (metode) params.metode_pembayaran = metode;
-      if (idArea) params.id_area = Number(idArea);
+      const { transactions, summary, detailTotals } =
+        await fetchAllReportTransactions();
 
-      const firstPage = await api.get<ExportReportResponse>(
-        "/dashboard/laporan-rekap",
-        { params },
-      );
-      const report = firstPage.data;
-      const transactions = [...report.data];
-
-      for (let page = 2; page <= report.pagination.total_pages; page += 1) {
-        const response = await api.get<ExportReportResponse>(
-          "/dashboard/laporan-rekap",
-          { params: { ...params, page } },
-        );
-        transactions.push(...response.data.data);
-      }
-
-      const summary = report.ringkasan;
       const selectedArea = areas.find(
         (area) => String(area.id_area) === idArea,
       );
@@ -236,9 +290,9 @@ export default function LaporanRekapAdminPage() {
           ["FILTER LAPORAN"],
           [
             "Mulai",
-            tanggalMulai || "Semua",
+            formatReportDate(tanggalMulai),
             "Sampai",
-            tanggalSelesai || "Semua",
+            formatReportDate(tanggalSelesai),
           ],
           [
             "Metode Pembayaran",
@@ -249,11 +303,12 @@ export default function LaporanRekapAdminPage() {
           [],
           ["RINGKASAN PENDAPATAN"],
           [
-            "Transaksi Lunas",
+            "Jumlah Transaksi",
             "Total Pendapatan",
             "Pembayaran Tunai",
             "Pembayaran QRIS",
             "Rata-rata per Transaksi",
+            "Data Detail",
           ],
           [
             summary.total_transaksi,
@@ -261,20 +316,50 @@ export default function LaporanRekapAdminPage() {
             Number(summary.total_tunai),
             Number(summary.total_non_tunai),
             Number(summary.rata_rata_transaksi),
+            transactions.length,
+          ],
+          [],
+          ["REKONSILIASI KEUANGAN"],
+          ["Pemeriksaan", "Ringkasan", "Detail Transaksi", "Selisih"],
+          [
+            "Jumlah Transaksi",
+            Number(summary.total_transaksi),
+            transactions.length,
+            Number(summary.total_transaksi) - transactions.length,
+          ],
+          [
+            "Total Pendapatan",
+            Number(summary.grand_total),
+            detailTotals.total,
+            Number(summary.grand_total) - detailTotals.total,
+          ],
+          [
+            "Pembayaran Tunai",
+            Number(summary.total_tunai),
+            detailTotals.tunai,
+            Number(summary.total_tunai) - detailTotals.tunai,
+          ],
+          [
+            "Pembayaran QRIS",
+            Number(summary.total_non_tunai),
+            detailTotals.nonTunai,
+            Number(summary.total_non_tunai) - detailTotals.nonTunai,
           ],
         ],
       );
       summarySheet["!cols"] = [
-        { wch: 26 },
+        { wch: 28 },
         { wch: 24 },
-        { wch: 22 },
+        { wch: 24 },
         { wch: 24 },
         { wch: 28 },
+        { wch: 18 },
       ];
       summarySheet["!merges"] = [
-        { s: { r: 0, c: 0 }, e: { r: 0, c: 4 } },
-        { s: { r: 3, c: 0 }, e: { r: 3, c: 4 } },
-        { s: { r: 7, c: 0 }, e: { r: 7, c: 4 } },
+        { s: { r: 0, c: 0 }, e: { r: 0, c: 5 } },
+        { s: { r: 3, c: 0 }, e: { r: 3, c: 5 } },
+        { s: { r: 7, c: 0 }, e: { r: 7, c: 5 } },
+        { s: { r: 11, c: 0 }, e: { r: 11, c: 5 } },
       ];
       summarySheet["!rows"] = [
         { hpt: 34 },
@@ -287,6 +372,13 @@ export default function LaporanRekapAdminPage() {
         { hpt: 24 },
         { hpt: 30 },
         { hpt: 28 },
+        { hpt: 10 },
+        { hpt: 24 },
+        { hpt: 24 },
+        { hpt: 24 },
+        { hpt: 24 },
+        { hpt: 24 },
+        { hpt: 24 },
       ];
       const titleStyle: CellStyle = {
         font: { name: "Aptos Display", sz: 18, bold: true, color: { rgb: "FFFFFF" } },
@@ -319,15 +411,41 @@ export default function LaporanRekapAdminPage() {
       applyCellStyle(summarySheet, "A1", titleStyle);
       applyCellStyle(summarySheet, "A4", sectionStyle);
       applyCellStyle(summarySheet, "A8", sectionStyle);
+      applyCellStyle(summarySheet, "A12", sectionStyle);
       for (const address of ["A5", "C5", "A6", "C6"]) {
         applyCellStyle(summarySheet, address, filterLabelStyle);
       }
-      applyRowStyle(summarySheet, 9, 0, 4, metricHeaderStyle);
-      applyRowStyle(summarySheet, 10, 0, 4, metricValueStyle);
-      for (const address of ["B10", "C10", "D10", "E10"]) {
+      applyRowStyle(summarySheet, 9, 0, 5, metricHeaderStyle);
+      applyRowStyle(summarySheet, 10, 0, 5, metricValueStyle);
+      applyRowStyle(summarySheet, 13, 0, 3, metricHeaderStyle);
+      applyRowStyle(summarySheet, 14, 0, 3, metricValueStyle);
+      applyRowStyle(summarySheet, 15, 0, 3, metricValueStyle);
+      applyRowStyle(summarySheet, 16, 0, 3, metricValueStyle);
+      applyRowStyle(summarySheet, 17, 0, 3, metricValueStyle);
+      for (const address of [
+        "B10",
+        "C10",
+        "D10",
+        "E10",
+        "B15",
+        "C15",
+        "D15",
+        "B16",
+        "C16",
+        "D16",
+        "B17",
+        "C17",
+        "D17",
+      ]) {
         const cell = summarySheet[address];
         if (cell && typeof cell === "object" && "v" in cell) {
           cell.z = '"Rp" #,##0';
+        }
+      }
+      for (const address of ["A10", "F10", "B14", "C14", "D14"]) {
+        const cell = summarySheet[address];
+        if (cell && typeof cell === "object" && "v" in cell) {
+          cell.z = "#,##0";
         }
       }
       XLSX.utils.book_append_sheet(workbook, summarySheet, "Ringkasan");
@@ -335,6 +453,8 @@ export default function LaporanRekapAdminPage() {
       const transactionRows = [
         [
           "Kode Transaksi",
+          "Aktivitas Transaksi",
+          "Status Transaksi",
           "Plat Nomor",
           "Jenis Kendaraan",
           "Area Parkir",
@@ -353,6 +473,8 @@ export default function LaporanRekapAdminPage() {
         ],
         ...transactions.map((item) => [
           item.kode_transaksi,
+          item.status === "masuk" ? "Kendaraan Masuk" : "Kendaraan Keluar",
+          item.status,
           item.kendaraan?.plat_nomor || "-",
           item.kendaraan?.jenis?.nama_jenis || "-",
           item.area?.nama_area || "-",
@@ -376,6 +498,8 @@ export default function LaporanRekapAdminPage() {
       });
       transactionSheet["!cols"] = [
         { wch: 24 },
+        { wch: 22 },
+        { wch: 18 },
         { wch: 16 },
         { wch: 20 },
         { wch: 22 },
@@ -394,7 +518,7 @@ export default function LaporanRekapAdminPage() {
       ];
       const lastColumn = XLSX.utils.encode_col(transactionRows[0].length - 1);
       transactionSheet["!autofilter"] = {
-        ref: `A1:${lastColumn}${transactionRows.length}`,
+        ref: `A1:${lastColumn}${transactions.length + 1}`,
       };
       transactionSheet["!rows"] = [{ hpt: 32 }];
       const transactionHeaderStyle: CellStyle = {
@@ -419,18 +543,38 @@ export default function LaporanRekapAdminPage() {
             evenRowStyle,
           );
         }
-        for (const column of [4, 5, 6]) {
+        for (const column of [6, 7, 8]) {
           const cell = transactionSheet[XLSX.utils.encode_cell({ r: row, c: column })];
           if (cell && typeof cell === "object" && "v" in cell) {
             cell.z = "dd/mm/yyyy hh:mm";
           }
         }
-        for (const column of [8, 9, 12, 13]) {
+        for (const column of [10, 11, 14, 15]) {
           const cell = transactionSheet[XLSX.utils.encode_cell({ r: row, c: column })];
           if (cell && typeof cell === "object" && "v" in cell) {
             cell.z = '"Rp" #,##0';
           }
         }
+      }
+      const totalRow = new Array(transactionRows[0].length).fill("");
+      totalRow[0] = `TOTAL DETAIL (${transactions.length} transaksi)`;
+      totalRow[11] = detailTotals.total;
+      XLSX.utils.sheet_add_aoa(transactionSheet, [totalRow], {
+        origin: { r: transactionRows.length, c: 0 },
+      });
+      applyRowStyle(
+        transactionSheet,
+        transactionRows.length + 1,
+        0,
+        transactionRows[0].length - 1,
+        metricValueStyle,
+      );
+      const detailTotalCell =
+        transactionSheet[
+          XLSX.utils.encode_cell({ r: transactionRows.length, c: 11 })
+        ];
+      if (detailTotalCell && typeof detailTotalCell === "object" && "v" in detailTotalCell) {
+        detailTotalCell.z = '"Rp" #,##0';
       }
       XLSX.utils.book_append_sheet(workbook, transactionSheet, "Detail Transaksi");
 
@@ -446,7 +590,9 @@ export default function LaporanRekapAdminPage() {
     } catch (error) {
       const responseMessage = isAxiosError(error)
         ? error.response?.data?.message
-        : undefined;
+        : error instanceof Error
+          ? error.message
+          : undefined;
       toast.error(
         Array.isArray(responseMessage)
           ? responseMessage.join(", ")
@@ -456,6 +602,28 @@ export default function LaporanRekapAdminPage() {
       );
     } finally {
       setExporting(false);
+    }
+  };
+
+  const handlePrintPdf = async () => {
+    setPrinting(true);
+    try {
+      setPrintData(await fetchAllReportTransactions());
+    } catch (error) {
+      const responseMessage = isAxiosError(error)
+        ? error.response?.data?.message
+        : error instanceof Error
+          ? error.message
+          : undefined;
+      toast.error(
+        Array.isArray(responseMessage)
+          ? responseMessage.join(", ")
+          : typeof responseMessage === "string"
+            ? responseMessage
+            : "Gagal menyiapkan laporan PDF",
+      );
+    } finally {
+      setPrinting(false);
     }
   };
 
@@ -489,8 +657,16 @@ export default function LaporanRekapAdminPage() {
           </div>
           <div className="flex items-center gap-2">
             <button
+              onClick={handlePrintPdf}
+              disabled={printing || exporting || loading}
+              className="px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              <Printer className="w-4 h-4" />
+              <span>{printing ? "Menyiapkan PDF..." : "Cetak PDF"}</span>
+            </button>
+            <button
               onClick={handleExportExcel}
-              disabled={exporting || loading}
+              disabled={exporting || printing || loading}
               className="btn-3d-royal px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <FileSpreadsheet className="w-4 h-4" />
@@ -666,6 +842,7 @@ export default function LaporanRekapAdminPage() {
             <input
               type="date"
               value={tanggalMulai}
+              max={today}
               onChange={(e) => {
                 setTanggalMulai(e.target.value);
                 setPeriodPreset("custom");
@@ -681,6 +858,7 @@ export default function LaporanRekapAdminPage() {
             <input
               type="date"
               value={tanggalSelesai}
+              max={today}
               onChange={(e) => {
                 setTanggalSelesai(e.target.value);
                 setPeriodPreset("custom");
@@ -807,6 +985,204 @@ export default function LaporanRekapAdminPage() {
         </div>
       </div>
         </AnimatedCard>
+
+    {printData && (
+      <section className="hidden report-print-page">
+        <header className="report-print-header">
+          <div>
+            <p className="report-print-eyebrow">PARKIR • LAPORAN KEUANGAN</p>
+            <h1>Laporan Transaksi Parkir</h1>
+            <p>Rekap transaksi dan pembayaran sesuai filter laporan</p>
+          </div>
+          <div className="report-print-timestamp">
+            <span>Waktu cetak</span>
+            <strong>{formatDateTime(new Date().toISOString())}</strong>
+          </div>
+        </header>
+
+        <section className="report-print-filters">
+          <h2>Filter Laporan</h2>
+          <div>
+            <span>
+              <small>Periode</small>
+              <strong>
+                {formatReportDate(tanggalMulai)} – {formatReportDate(tanggalSelesai)}
+              </strong>
+            </span>
+            <span>
+              <small>Metode pembayaran</small>
+              <strong>{metode || "Semua"}</strong>
+            </span>
+            <span>
+              <small>Area parkir</small>
+              <strong>
+                {areas.find((area) => String(area.id_area) === idArea)?.nama_area ||
+                  (idArea ? `Area ${idArea}` : "Semua")}
+              </strong>
+            </span>
+          </div>
+        </section>
+
+        <section className="report-print-summary-section">
+          <h2>Ringkasan Pendapatan</h2>
+          <table className="report-print-summary-table">
+            <thead>
+              <tr>
+                <th>Jumlah Transaksi</th>
+                <th>Total Pendapatan</th>
+                <th>Pembayaran Tunai</th>
+                <th>Pembayaran QRIS</th>
+                <th>Rata-rata per Transaksi</th>
+                <th>Data Detail</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>{printData.summary.total_transaksi}</td>
+                <td>{formatRupiah(printData.summary.grand_total)}</td>
+                <td>{formatRupiah(printData.summary.total_tunai)}</td>
+                <td>{formatRupiah(printData.summary.total_non_tunai)}</td>
+                <td>{formatRupiah(printData.summary.rata_rata_transaksi)}</td>
+                <td>{printData.transactions.length}</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <h2>Rekonsiliasi Keuangan</h2>
+          <table className="report-print-reconciliation-table">
+            <thead>
+              <tr>
+                <th>Pemeriksaan</th>
+                <th>Ringkasan</th>
+                <th>Detail Transaksi</th>
+                <th>Selisih</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Jumlah Transaksi</td>
+                <td>{printData.summary.total_transaksi}</td>
+                <td>{printData.transactions.length}</td>
+                <td>
+                  {Number(printData.summary.total_transaksi) -
+                    printData.transactions.length}
+                </td>
+              </tr>
+              <tr>
+                <td>Total Pendapatan</td>
+                <td>{formatRupiah(printData.summary.grand_total)}</td>
+                <td>{formatRupiah(printData.detailTotals.total)}</td>
+                <td>
+                  {formatRupiah(
+                    Number(printData.summary.grand_total) -
+                      printData.detailTotals.total,
+                  )}
+                </td>
+              </tr>
+              <tr>
+                <td>Pembayaran Tunai</td>
+                <td>{formatRupiah(printData.summary.total_tunai)}</td>
+                <td>{formatRupiah(printData.detailTotals.tunai)}</td>
+                <td>
+                  {formatRupiah(
+                    Number(printData.summary.total_tunai) -
+                      printData.detailTotals.tunai,
+                  )}
+                </td>
+              </tr>
+              <tr>
+                <td>Pembayaran QRIS</td>
+                <td>{formatRupiah(printData.summary.total_non_tunai)}</td>
+                <td>{formatRupiah(printData.detailTotals.nonTunai)}</td>
+                <td>
+                  {formatRupiah(
+                    Number(printData.summary.total_non_tunai) -
+                      printData.detailTotals.nonTunai,
+                  )}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <p className="report-print-reconciliation">
+            Data detail transaksi cocok dengan ringkasan keuangan.
+          </p>
+        </section>
+
+        <section className="report-print-details">
+          <h2>Detail Transaksi</h2>
+          <p>{printData.transactions.length} transaksi lunas sesuai filter laporan.</p>
+          <table className="report-print-table">
+            <thead>
+              <tr>
+                <th>Kode Transaksi</th>
+                <th>Aktivitas Transaksi</th>
+                <th>Status Transaksi</th>
+                <th>Plat Nomor</th>
+                <th>Jenis Kendaraan</th>
+                <th>Area Parkir</th>
+                <th>Waktu Masuk</th>
+                <th>Waktu Keluar</th>
+                <th>Waktu Bayar</th>
+                <th>Durasi (Jam)</th>
+                <th>Tarif/Jam</th>
+                <th>Biaya Total</th>
+                <th>Metode Pembayaran</th>
+                <th>Status Pembayaran</th>
+                <th>Jumlah Bayar</th>
+                <th>Kembalian</th>
+                <th>Petugas Masuk</th>
+                <th>Petugas Keluar</th>
+              </tr>
+            </thead>
+            <tbody>
+              {printData.transactions.map((item, index) => (
+                <tr key={`${item.kode_transaksi}-${index}`}>
+                  <td>{item.kode_transaksi}</td>
+                  <td>
+                    {item.status === "masuk" ? "Kendaraan Masuk" : "Kendaraan Keluar"}
+                  </td>
+                  <td>{item.status}</td>
+                  <td>{item.kendaraan?.plat_nomor || "-"}</td>
+                  <td>{item.kendaraan?.jenis?.nama_jenis || "-"}</td>
+                  <td>{item.area?.nama_area || "-"}</td>
+                  <td>{formatDateTime(item.waktu_masuk)}</td>
+                  <td>{formatDateTime(item.waktu_keluar)}</td>
+                  <td>{formatDateTime(item.waktu_bayar)}</td>
+                  <td>{Number(item.durasi_jam)}</td>
+                  <td className="report-print-amount">
+                    {formatRupiah(item.tarif_per_jam_snapshot)}
+                  </td>
+                  <td className="report-print-amount">
+                    {formatRupiah(item.biaya_total)}
+                  </td>
+                  <td>{item.metode_pembayaran || "-"}</td>
+                  <td>{item.status_pembayaran}</td>
+                  <td className="report-print-amount">
+                    {item.jumlah_bayar == null ? "-" : formatRupiah(item.jumlah_bayar)}
+                  </td>
+                  <td className="report-print-amount">
+                    {item.kembalian == null ? "-" : formatRupiah(item.kembalian)}
+                  </td>
+                  <td>{item.user_masuk?.nama_lengkap || "-"}</td>
+                  <td>{item.user_keluar?.nama_lengkap || "-"}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colSpan={11}>
+                  TOTAL DETAIL ({printData.transactions.length} transaksi)
+                </td>
+                <td className="report-print-amount">
+                  {formatRupiah(printData.detailTotals.total)}
+                </td>
+                <td colSpan={6}></td>
+              </tr>
+            </tfoot>
+          </table>
+        </section>
+      </section>
+    )}
     </div>
   );
 }

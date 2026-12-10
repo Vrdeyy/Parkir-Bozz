@@ -186,6 +186,7 @@ export class DashboardService {
                     select: {
                         id_transaksi: true,
                         kode_transaksi: true,
+                        status: true,
 
                         waktu_masuk: true,
                         waktu_keluar: true,

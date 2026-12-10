@@ -27,6 +27,15 @@ export function formatDateTime(dateString: string | null | undefined): string {
   }).format(date);
 }
 
+export function getTodayDateInput(): string {
+  const date = new Date();
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+
 export function formatTimeOnly(dateString: string | null | undefined): string {
   if (!dateString) return "-";
   const date = new Date(dateString);

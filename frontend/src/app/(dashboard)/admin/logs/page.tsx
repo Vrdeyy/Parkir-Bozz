@@ -3,11 +3,12 @@
 import React, { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { LogAktivitas } from "@/types";
-import { formatDateTime } from "@/lib/utils";
+import { formatDateTime, getTodayDateInput } from "@/lib/utils";
 import { toast } from "sonner";
 import { Activity, RefreshCw, Search, Shield, ChevronLeft, ChevronRight } from "lucide-react";
 
 export default function LogAktivitasPage() {
+  const today = getTodayDateInput();
   const [logs, setLogs] = useState<LogAktivitas[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -111,6 +112,7 @@ export default function LogAktivitasPage() {
             <input
               type="date"
               value={tanggalMulai}
+              max={today}
               onChange={(e) => setTanggalMulai(e.target.value)}
               className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-xs font-mono focus:outline-none focus:border-blue-400"
             />
@@ -124,6 +126,7 @@ export default function LogAktivitasPage() {
               <input
                 type="date"
                 value={tanggalSelesai}
+                max={today}
                 onChange={(e) => setTanggalSelesai(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 text-xs font-mono focus:outline-none focus:border-blue-400"
               />
